@@ -1,0 +1,1361 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>只能在2026年玩的游戏 · 跨年抢救Demo</title>
+  <!-- 引入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 引入现代无衬线字体 -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* 网友新评论依次弹出的淡入上滑动效 */
+    @keyframes commentPopIn {
+      0% {
+        opacity: 0;
+        transform: translateY(14px) scale(0.98);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+    .animate-comment-in {
+      animation: commentPopIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* 讨论深度归零或过载时的震动特效 */
+    @keyframes depthShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-5px); }
+      40% { transform: translateX(5px); }
+      60% { transform: translateX(-3px); }
+      80% { transform: translateX(3px); }
+    }
+    .animate-shake {
+      animation: depthShake 0.42s ease-in-out;
+    }
+
+    /* 红色印章砸下特效 */
+    @keyframes stampSlam {
+      0% {
+        opacity: 0;
+        transform: scale(1.65) rotate(-7deg);
+      }
+      70% {
+        opacity: 1;
+        transform: scale(0.95) rotate(-1.5deg);
+      }
+      100% {
+        opacity: 1;
+        transform: scale(1) rotate(-1deg);
+      }
+    }
+    .animate-stamp {
+      animation: stampSlam 0.36s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    }
+
+    /* 网友正在输入的三点跳动 */
+    @keyframes typingDot {
+      0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+      40% { opacity: 1; transform: translateY(-2px); }
+    }
+    .typing-dot:nth-child(1) { animation: typingDot 1.2s infinite 0s; }
+    .typing-dot:nth-child(2) { animation: typingDot 1.2s infinite 0.2s; }
+    .typing-dot:nth-child(3) { animation: typingDot 1.2s infinite 0.4s; }
+
+    /* 底部安全区适配 */
+    .pb-safe {
+      padding-bottom: calc(0.85rem + env(safe-area-inset-bottom));
+    }
+  </style>
+</head>
+<body class="min-h-[100dvh] flex justify-center bg-slate-100">
+
+  <!-- 主信息流容器（第一视角 X / 微博 移动优先窄列） -->
+  <div id="app" class="w-full max-w-[480px] min-h-[100dvh] bg-white border-x border-slate-200/80 shadow-sm flex flex-col relative">
+
+    <!-- 顶部固定状态栏 -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-3.5 py-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <!-- 左侧：标题、跨年Demo标签、进度与2027测试开关 -->
+        <div class="flex flex-col min-w-0">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <h1 class="text-[14px] sm:text-[15px] font-black tracking-tight text-slate-900 truncate">
+              只能在2026年玩的游戏
+            </h1>
+            <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-50 text-rose-600 border border-rose-200/80 shrink-0">
+              Demo
+            </span>
+          </div>
+          <div class="flex items-center gap-2 mt-1">
+            <span id="topicProgress" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 shrink-0 tabular-nums">
+              话题 1 / 3
+            </span>
+            <button
+              id="sim2027Btn"
+              onclick="toggleSim2027()"
+              class="text-[10px] px-1.5 py-0.5 rounded border border-slate-200 text-slate-400 hover:text-slate-600 hover:border-slate-300 transition-colors cursor-pointer"
+              style="display:none"
+            >
+              🕒 模拟2027: 关
+              
+            </button>
+          </div>
+        </div>
+
+        <!-- 右侧：讨论深度条（Boss血条） -->
+        <div id="depthContainer" class="flex flex-col items-end w-28 sm:w-32 shrink-0">
+          <div class="flex items-center justify-between w-full text-[10px] font-bold mb-1">
+            <span id="depthLabel" class="text-slate-500">讨论深度</span>
+            <span id="depthValue" class="text-blue-600 tabular-nums">75%</span>
+          </div>
+          <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden border border-slate-200/70">
+            <div
+              id="depthBar"
+              class="h-full bg-gradient-to-r from-blue-500 to-indigo-600 rounded-full transition-all duration-500 ease-out"
+              style="width: 75%;"
+            ></div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- 主内容区（帖子卡片 + 评论流 / 结局页） -->
+    <main id="mainFeed" class="flex-1 pb-28">
+      <!-- 动态渲染 -->
+    </main>
+
+    <!-- 底部固定交互抽屉（手机端防遮挡，可随时展开/收起） -->
+    <div id="bottomDock" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] z-40">
+      <!-- 动态渲染 -->
+    </div>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // 【👖可在此替换为你的2026最新热梗】 —— 3题跨年抢救Demo数据配置区
+    // =========================================================================
+    const GAME_CONFIG = {
+      player: {
+        name: "我（冲浪路人）",
+        avatarText: "我",
+        avatarBg: "bg-slate-900 text-white"
+      },
+      topics: [
+        // ==================== 第 1 题：AI 伦理与人类劳动尊严 ====================
+        {
+          id: "ai_ethics",
+          channel: "深夜科技区",
+          tag: "#AI伦理与人类尊严#",
+          initialDepth: 75,
+          post: {
+            author: "理性观察员K",
+            handle: "@rational_k",
+            badge: "科技博主",
+            avatarText: "K",
+            avatarBg: "bg-blue-100 text-blue-700",
+            time: "2026-12-29 23:14 · IP属地 赛博空间",
+            content:
+              "理性讨论：今年 AI 已经能全面接管商业插画、常规代码甚至编剧工作了。当工具的产出效率和质量全面碾压普通人时，人类剩下的不可替代性到底是什么？我觉得劳动本身赋予人的尊严正被按在地板上反复摩擦",
+            reposts: 428,
+            comments: 193,
+            likes: 1204
+          },
+          initialComments: [
+            {
+              author: "一般路过的消化食阿澈",
+              handle: "@draw_ache",
+              avatarText: "澈",
+              avatarBg: "bg-indigo-100 text-indigo-700",
+              time: "12分钟前",
+              text: "说实话，前阵子公司拿着其他画师的图串让我拿去融AI，我不愿意，提了离职，然后临走前看着自己的图被公司特聘的癌哥一张一张融进AI。以前也觉得技术解放生产力，现在惊觉我是被技术放逐的生产力。",
+              likes: 312
+            },
+            {
+              author: "拒绝变成社达的社科狗",
+              handle: "@socio_lab",
+              avatarText: "社",
+              avatarBg: "bg-emerald-100 text-emerald-700",
+              time: "8分钟前",
+              text: "这其实涉及马克思讲的劳动异化问题。如果创造本身不必需漫长的痛苦和积累，那人类的主体性价值该寄托在哪里？纯消费或纯娱乐都给不了人意义感的。",
+              likes: 245
+            },
+            {
+              author: "能工智人",
+              handle: "@dev_midnight",
+              avatarText: "码",
+              avatarBg: "bg-amber-100 text-amber-700",
+              time: "3分钟前",
+              text: "同感，现在每天的工作就是给 AI 擦屁股和写提示词。外面说说得了，现实里谁愿意当智能工人啊。",
+              likes: 129
+            }
+          ],
+          // 认真探讨选项（任选其一将触发短线结局：赛博苏格拉底）
+          seriousOptions: [
+            {
+              label: "温和深化",
+              type: "gentle",
+              summary: "从承担责任与真实体验切入，探讨深层共鸣",
+              text: "我觉得不可替代性在于承担责任和真实体验。AI 可以模拟矛盾，但它无法真的理解那种矛盾双方听到平常的一句话却能因弦外之音一石激起千层浪的真实心境，复刻也就浮于表面。人类艺术的珍贵在于触及那些难以名状的深层共鸣。",
+              replies: [
+                {
+                  author: "拒绝变成社达的社科狗",
+                  avatarText: "社",
+                  avatarBg: "bg-emerald-100 text-emerald-700",
+                  text: "是这样！体验的不可复制性确实是最后的堡垒，但商业市场愿不愿意为真实体验买单，又是另一个残酷的命题。这样发展下去，新一代人也许根本不知道真正的共鸣是怎样的，满足于即时的精神刺激，得不到滋养的灵魂就那样越来越空虚，拿大家熟悉的话说，空心人和原子人要泛滥了。"
+                },
+                {
+                  author: "一般路过的消化食阿澈",
+                  avatarText: "澈",
+                  avatarBg: "bg-indigo-100 text-indigo-700",
+                  text: "往好处想想，或许未来坚持纯手搓的作品会变成像黑胶唱片一样的小众奢侈品吧。虽然很多人懂不了，但理解的人会格外尊重，也就够了吧。"
+                },
+                {
+                  author: "理性观察员K",
+                  avatarText: "K",
+                  avatarBg: "bg-blue-100 text-blue-700",
+                  text: "我去，信息量好大……感谢各位的真诚探讨，我好像又看到了人类文明的些许希望。"
+                }
+              ],
+              endingNote: "你在深夜科技区与网友完成了极高浓度的存在主义对谈，彻底燃尽了今日的认知带宽。"
+            },
+            {
+              label: "礼貌反驳",
+              type: "debate",
+              summary: "礼貌指出把尊严绑定在“市场技能”本身就是一种异化",
+              text: "恕我直言，楼上几位是不是把做牛马想得过度浪漫化了？珍妮机替代手工纺织时大家也有一样的焦虑，可你们不觉得把人的尊严绑定在技能能否被市场定价上，本身就是一种异化吗？",
+              replies: [
+                {
+                  author: "一般路过的消化食阿澈",
+                  avatarText: "澈",
+                  avatarBg: "bg-indigo-100 text-indigo-700",
+                  text: "呃，你的宏观历史视角宏观上可能没错，但织布机没有蒸馏织布工再反过来抢饭碗。技术进步本身没有错，但滥用工具，导致罔顾尊严的掠夺和突如其来的淘汰才是最难接受的。"
+                },
+                {
+                  author: "拒绝变成社达的社科狗",
+                  avatarText: "社",
+                  avatarBg: "bg-emerald-100 text-emerald-700",
+                  text: "两边其实讲的是同一个核心矛盾：理论上人类应该从谋生劳动中解放，但现实里分配制度没跟上，解放变成了驱逐，换不来真正的自由反而加剧了生存焦虑。"
+                },
+                {
+                  author: "能工智人",
+                  avatarText: "码",
+                  avatarBg: "bg-amber-100 text-amber-700",
+                  text: "好家伙，本来只想吐槽两句肘击AI ，纯理人现在已经跟不上你们的脑回路了……"
+                },
+                {
+                  author: "理性观察员K",
+                  avatarText: "K",
+                  avatarBg: "bg-blue-100 text-blue-700",
+                  text: "难得看到这么有礼貌又针锋相对的硬核讨论！今晚讨论太深了，我得先停下来回去好好消化一下。"
+                }
+              ],
+              endingNote: "你用一段礼貌而尖锐的反驳引爆了高质量辩论，双方有来有回直到手机发烫，脑容量光荣过载。"
+            }
+          ],
+          
+          memeOptions: [
+            {
+              title: "所有人立即解雇前额叶",
+              tag: "解构派",
+              text: "训练前额叶已经没用了，训练AI吧",
+              type: "hit",
+              replies: [
+                {
+                  author: "能工智人",
+                  avatarText: "码",
+                  avatarBg: "bg-amber-100 text-amber-700",
+                  text: "哈哈哈哈草，我的前额叶已正式提交辞呈"
+                },
+                {
+                  author: "一般路过的消化食阿澈",
+                  avatarText: "澈",
+                  avatarBg: "bg-indigo-100 text-indigo-700",
+                  text: "已严肃给前额叶准假，耍起耍起"
+                }
+              ]
+            },
+            {
+              title: "纯过日子呗想那么多干啥",
+              tag: "贴标签派",
+              text: "想那么多干嘛，世界本就是一个巨大的草台班子，没有AI的时代难道就没有焦虑吗，别整那有的没的纯过日子才不烧心",
+              type: "hit",
+              replies: [
+                {
+                  author: "拒绝变成社达的社科狗",
+                  avatarText: "社",
+                  avatarBg: "bg-emerald-100 text-emerald-700",
+                  text: "……也是啦，你这么一说我刚才引用的马克思突然显得好严肃好搞笑哈哈哈哈。"
+                },
+                {
+                  author: "理性观察员K",
+                  avatarText: "K",
+                  avatarBg: "bg-blue-100 text-blue-700",
+                  text: "哈哈哈纯过日子才是正道，散了散了睡觉去！"
+                }
+              ]
+            },
+            {
+              title: "我只关心澳大利亚的袋鼠",
+              tag: "已读乱回",
+              text: "你们说得都对，但是梵蒂冈的常住人口只有800人，同时，仅澳大利亚就有4700万只袋鼠。如果袋鼠决定入侵梵蒂冈，那么每一个梵蒂冈人要打58750只袋鼠，你不知道！你不在乎！你只关心你自己！",
+              type: "flop",
+              replies: [
+                {
+                  author: "能工智人",
+                  avatarText: "码",
+                  avatarBg: "bg-amber-100 text-amber-700",
+                  text: "……？哥们你这网速是从 2020 年穿越过来的吗？"
+                },
+                {
+                  author: "理性观察员K",
+                  avatarText: "K",
+                  avatarBg: "bg-blue-100 text-blue-700",
+                  text: "大家先休息吧哈哈哈。"
+                }
+              ]
+            }
+          ]
+        },
+
+        // ==================== 第 2 题：亲密关系的灰度 ====================
+        {
+          id: "relationship_gray",
+          channel: "情感讨论区",
+          tag: "#现代亲密关系的灰度#",
+          initialDepth: 70,
+          post: {
+            author: "林间晚风",
+            handle: "@wind_woods",
+            badge: "情感观察",
+            avatarText: "风",
+            avatarBg: "bg-rose-100 text-rose-700",
+            time: "2026-12-29 21:40 · IP属地 沪上",
+            content:
+              "发现现在大家谈恋爱特别喜欢用心理学词汇互相贴标签：吵架冷战就是回避型，多问两句就是焦虑型，提点要求就是NPD...随随便便下诊断，其实是在用专业名词逃避承担真正的沟通风险吧？",
+            reposts: 615,
+            comments: 384,
+            likes: 2190
+          },
+          initialComments: [
+            {
+              author: "心理学小周",
+              handle: "@psy_zhou",
+              avatarText: "周",
+              avatarBg: "bg-teal-100 text-teal-700",
+              time: "18分钟前",
+              text: "心理学词汇的确一不小心就泛化。依恋理论原本是帮人理解彼此的，现在快被当成星座MBTI用了。",
+              likes: 520
+            },
+            {
+              author: "蜗牛星人",
+              handle: "@slow_planet",
+              avatarText: "慢",
+              avatarBg: "bg-orange-100 text-orange-700",
+              time: "11分钟前",
+              text: "但换个角度看，很多人在关系里长期被消耗，正是因为看到了这些概念，才第一次意识到原来不是自己太敏感，尤其对遭遇煤气灯效应的人来说心理学词汇普及应该是好事吧。",
+              likes: 438
+            },
+            {
+              author: "林间晚风",
+              handle: "@wind_woods",
+              avatarText: "风",
+              avatarBg: "bg-rose-100 text-rose-700",
+              time: "5分钟前",
+              text: "楼上说得都很有道理，可是如何在自我保护和给人贴标签定性之间自洽，感觉好难。",
+              likes: 189
+            }
+          ],
+          seriousOptions: [
+            {
+              label: "温和深化",
+              type: "gentle",
+              summary: "探讨概念作为工具与武器的边界",
+              text: "概念本身是一种工具，可以用来照亮盲区；但一旦当武器来用，往往就一锤定音，忽视个体独特性了。可亲密关系就是需要面对一个具体而矛盾的活人。",
+              replies: [
+                {
+                  author: "心理学小周",
+                  avatarText: "周",
+                  avatarBg: "bg-teal-100 text-teal-700",
+                  text: "哇，“面对一个具体而矛盾的活人”...这句话太温柔太有力量了"
+                },
+                {
+                  author: "林间晚风",
+                  avatarText: "风",
+                  avatarBg: "bg-rose-100 text-rose-700",
+                  text: "话是这么说，就怕分不清自己是在给对方机会，还是在给对方找补......"
+                }
+              ],
+              endingNote: "你在情感区化身赛博心理咨询师，用充满温度的洞察结束了讨论，顺便耗光了今日全部共情力。"
+            },
+            {
+              label: "礼貌反驳 ",
+              type: "debate",
+              summary: "指出普通人习惯短平快处理问题，没精力负担麻烦的长期沟通成本",
+              text: "礼貌反驳一下：之所以大家爱用标签快速筛人，是因为现代人的情绪余量太低了，畏惧长线任务。要求每个普通人都去耐心拆解伴侣的历史创伤，是不是有点太苛刻了？",
+              replies: [
+                {
+                  author: "蜗牛星人",
+                  avatarText: "慢",
+                  avatarBg: "bg-orange-100 text-orange-700",
+                  text: "emm这倒是很现实的成本问题。但如果我们都把“风险最低”当筛人的标准，最后是能筛出真正的圣人，还是伪装得最好的人？"
+                },
+                {
+                  author: "林间晚风",
+                  avatarText: "风",
+                  avatarBg: "bg-rose-100 text-rose-700",
+                  text: "啊，那岂不是筛到最后也没有标签的人也不能相信😱😱😱"
+                },
+                {
+                  author: "心理学小周",
+                  avatarText: "周",
+                  avatarBg: "bg-teal-100 text-teal-700",
+                  text: "这已经上升到现代性对亲密关系的异化了……你们聊得我CPU烧了，让我看两篇论文冷静一下。"
+                }
+              ],
+              endingNote: "你的礼貌反驳精准切中了现代亲密关系的成本痛点，把一场情感树洞聊成了社会学研讨会。"
+            }
+          ],
+          
+          memeOptions: [
+            {
+              title: "爱你老己",
+              tag: "剑走偏锋派",
+              text: "省流：只有老己永远不会背叛你，外人不是给你贴标签就是在被贴标签的路上",
+              type: "hit",
+              replies: [
+                {
+                  author: "蜗牛星人",
+                  avatarText: "慢",
+                  avatarBg: "bg-orange-100 text-orange-700",
+                  text: "哈哈哈哈一针见血！爱你老己明天见"
+                },
+                {
+                  author: "心理学小周",
+                  avatarText: "周",
+                  avatarBg: "bg-teal-100 text-teal-700",
+                  text: "笑死，出走半生，归来仍是老己最好"
+                }
+              ]
+            },
+            {
+              title: "不吃压力",
+              tag: "A.T.Field全开派",
+              text: "无所谓，只要我不吃压力，别人就无法定义我，只能被我定义",
+              type: "hit",
+              replies: [
+                {
+                  author: "蜗牛星人",
+                  avatarText: "慢",
+                  avatarBg: "bg-orange-100 text-orange-700",
+                  text: "...我要是有这种心理素质做什么都会成功的"
+                },
+                {
+                  author: "林间晚风",
+                  avatarText: "风",
+                  avatarBg: "bg-rose-100 text-rose-700",
+                  text: "全体起立致敬全楼最不吃压力之人"
+                }
+              ]
+            },
+            {
+              title: "分",
+              tag: "已读乱回",
+              text: "分分分，这都不分留着过年吗",
+              type: "flop",
+              replies: [
+                {
+                  author: "心理学小周",
+                  avatarText: "周",
+                  avatarBg: "bg-teal-100 text-teal-700",
+                  text: "……楼上你要不要看看楼主在说什么"
+                },
+                {
+                  author: "林间晚风",
+                  avatarText: "风",
+                  avatarBg: "bg-rose-100 text-rose-700",
+                  text: "可不可以好好看完别人说话再回复啊"
+                }
+              ]
+            }
+          ]
+        },
+
+        // ==================== 第 3 题：消费主义与“情绪价值” ====================
+        {
+          id: "consumerism_trap",
+          channel: "消费观察",
+          tag: "#情绪价值与消费主义#",
+          initialDepth: 80,
+          post: {
+            author: "极简生活实验",
+            handle: "@minimal_exp",
+            badge: "生活方式",
+            avatarText: "简",
+            avatarBg: "bg-emerald-100 text-emerald-700",
+            time: "2026-12-29 19:15 · IP属地 广东",
+            content:
+              "发现一件事挺魔幻的：大家嘴上都在喊着消费降级，转头就花 48 块钱买一杯联名特调，或者甩出大几百块买个纯美丽废物摆件。情绪价值是什么晚期资本主义收割年轻人的皮套吗？",
+            reposts: 890,
+            comments: 512,
+            likes: 3420
+          },
+          initialComments: [
+            {
+              author: "金融民工",
+              handle: "@fin_worker",
+              avatarText: "金",
+              avatarBg: "bg-slate-200 text-slate-700",
+              time: "25分钟前",
+              text: "经济学里有个概念叫“口红效应”：经济不景气时，很多人会减少大额消费，转而购买相对便宜的享受型商品。说白了，大件买不起，至少还能买点小快乐。",
+              likes: 876
+            },
+            {
+              author: "反刍思想永动机",
+              handle: "@think_more",
+              avatarText: "思",
+              avatarBg: "bg-purple-100 text-purple-700",
+              time: "14分钟前",
+              text: "关键是商家老把爱自己跟消费主义绑定在一起，一边鼓吹对自己好点一边PUA你不买就是不把自己当回事，本质上就是一种更隐蔽的符号消费。",
+              likes: 654
+            },
+            {
+              author: "攒米小分队",
+              handle: "@save_money",
+              avatarText: "攒",
+              avatarBg: "bg-yellow-100 text-yellow-700",
+              time: "6分钟前",
+              text: "确实，我上个月记账发现，大额开销是一笔没有，各种看着不多的小钱加起来也有两千多……明明看着不多，太恐怖了",
+              likes: 341
+            }
+          ],
+          seriousOptions: [
+            {
+              label: "温和深化",
+              type: "gentle",
+              summary: "区分真实愉悦与营销制造的匮乏感",
+              text: "关键在于区分真实的快乐和营销制造的匮乏感。如果买完能让你开心很久，那就是值得的；如果只是下单那一秒爽，收到后看着它只能想起钞票的模样，那就是掉进消费主义陷阱了。",
+              replies: [
+                {
+                  author: "反刍思想永动机",
+                  avatarText: "思",
+                  avatarBg: "bg-purple-100 text-purple-700",
+                  text: "这个区分标准太精准了！很多时候我买的东西不是东西，是一种不服气。"
+                },
+                {
+                  author: "极简生活实验",
+                  avatarText: "简",
+                  avatarBg: "bg-emerald-100 text-emerald-700",
+                  text: "真正有主动权的人就该把消费权握在自己手里。但开心多久其实也很难衡量吧？万一只是商家在反复提醒你不能缺少它呢？"
+                }
+              ],
+              endingNote: "你冷静地剖析了消费心理学，顺手关掉了购物软件，大脑进入贤者模式。"
+            },
+            {
+              label: "礼貌反驳",
+              type: "debate",
+              summary: "礼貌指出别用宏大叙事苛责打工人的心理止痛药",
+              text: "恕我直言，把 48 块钱买快乐一棒打成资本主义陷阱未免太高高在上了。生活已经这么高压了，千金难买我喜欢，我自主选择下单的都是性价比高的。",
+              replies: [
+                {
+                  author: "金融民工",
+                  avatarText: "金",
+                  avatarBg: "bg-slate-200 text-slate-700",
+                  text: "从心理成本核算来看确实，但止痛药也会引发耐药性的，如果情绪调节完全外包给消费，长期来看只会更脆弱吧。"
+                },
+                {
+                  author: "极简生活实验",
+                  avatarText: "简",
+                  avatarBg: "bg-emerald-100 text-emerald-700",
+                  text: "你说得也有道理，我会重新思考一下我的观点。"
+                }
+              ],
+              endingNote: "你为普通人的微小快乐据理力争，引发了一场关于消费伦理的精彩辩论，脑力值直接清零。"
+            }
+          ],
+          
+          memeOptions: [
+            {
+              title: "耍起",
+              tag: "摆烂派",
+              text: "这天下没有不死的人，钱赚来就是为了花，耍起耍起",
+              type: "hit",
+              replies: [
+                {
+                  author: "攒米小分队",
+                  avatarText: "攒",
+                  avatarBg: "bg-yellow-100 text-yellow-700",
+                  text: "哈哈哈哈哈哈哈对！过一天算一天！这一路的麻辣鲜香只有自己知道"
+                },
+                {
+                  author: "反刍思想永动机",
+                  avatarText: "思",
+                  avatarBg: "bg-purple-100 text-purple-700",
+                  text: "不内耗了，全体进入大耍起时代"
+                }
+              ]
+            },
+            {
+              title: "消费主义能PUA我也能PUA别人",
+              tag: "解构派",
+              text: "格局小了，根据消费主义守恒定律，温暖的美丽废物也能转化成冰冷的钱，出二手就完了。",
+              type: "hit",
+              replies: [
+                {
+                  author: "金融民工",
+                  avatarText: "金",
+                  avatarBg: "bg-slate-200 text-slate-700",
+                  text: "二道贩子是吧。"
+                },
+                {
+                  author: "极简生活实验",
+                  avatarText: "简",
+                  avatarBg: "bg-emerald-100 text-emerald-700",
+                  text: "……好吧，看来这届网友是劝不住了。"
+                }
+              ]
+            },
+            {
+              title: "吃土咯",
+              tag: "Vintage Meme",
+              text: "哈哈，看来大家都是快乐的尾款人，下个月又要吃土咯！",
+              type: "flop",
+              replies: [
+                {
+                  author: "反刍思想永动机",
+                  avatarText: "思",
+                  avatarBg: "bg-purple-100 text-purple-700",
+                  text: "……是上个世纪的网友穿越过来了吗?"
+                },
+                {
+                  author: "攒米小分队",
+                  avatarText: "攒",
+                  avatarBg: "bg-yellow-100 text-yellow-700",
+                  text: "穿越回去以后能不能找到当年的我，让我买比特币。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    };
+
+    // =========================================================================
+    // 游戏运行状态
+    // =========================================================================
+    let state = {
+      topicIndex: 0,
+      currentDepth: 75,
+      // 'playing' | 'typing' | 'resolved_hit' | 'resolved_flop' | 'resolved_serious' | 'ending'
+      status: "playing",
+      drawerOpen: false, // 默认收起，方便玩家先看帖和评论
+      drawerStep: 1,     // 1 = 一级选项（认真探讨/抛热梗），2 = 热梗卡牌子菜单
+      simulate2027: false,
+      stats: {
+        hits: 0,
+        flops: 0
+      },
+      shortEndingContext: null
+    };
+
+    // =========================================================================
+    // 初始化与加载话题
+    // =========================================================================
+    function initGame() {
+      state.topicIndex = 0;
+      state.stats = { hits: 0, flops: 0 };
+      state.shortEndingContext = null;
+      loadTopic(0);
+    }
+
+    function loadTopic(index) {
+      const topic = GAME_CONFIG.topics[index];
+      const p = topic.post;
+      state.topicIndex = index;
+      state.currentDepth = topic.initialDepth;
+      state.status = "playing";
+      state.drawerOpen = false;
+      state.drawerStep = 1;
+
+      document.getElementById("topicProgress").textContent = `话题 ${index + 1} / ${GAME_CONFIG.topics.length}`;
+      updateDepthUI(topic.initialDepth, "normal");
+
+      const mainFeed = document.getElementById("mainFeed");
+      mainFeed.innerHTML = `
+        <!-- 频道标签条 -->
+        <div class="px-3.5 py-2 bg-slate-50 border-b border-slate-100 flex items-center justify-between text-[11px]">
+          <span class="font-bold text-slate-600">🔥 ${topic.channel}</span>
+          <span class="text-blue-600 font-semibold">${topic.tag}</span>
+        </div>
+
+        <!-- 主贴卡片 -->
+        <article class="px-3.5 py-4 border-b border-slate-200/80 bg-white">
+          <div class="flex items-start gap-2.5">
+            <div class="w-10 h-10 rounded-full ${p.avatarBg} flex items-center justify-center text-sm font-black shrink-0 select-none">
+              ${p.avatarText}
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="font-bold text-[14px] text-slate-900">${p.author}</span>
+                ${
+                  p.badge
+                    ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 text-blue-600">${p.badge}</span>`
+                    : ""
+                }
+                <span class="text-[11px] text-slate-400">${p.handle}</span>
+              </div>
+              <p class="text-[11px] text-slate-400 mt-0.5">${p.time}</p>
+            </div>
+          </div>
+
+          <p class="mt-3 text-[14.5px] leading-relaxed text-slate-800 whitespace-pre-line">
+            ${p.content}
+          </p>
+
+          <!-- 互动数据栏 -->
+          <div class="mt-3.5 pt-2.5 border-t border-slate-100 flex items-center justify-around text-[11px] text-slate-500 font-medium">
+            <div class="flex items-center gap-1">
+              <span>🔁</span>
+              <span class="tabular-nums">${p.reposts}</span>
+            </div>
+            <div class="flex items-center gap-1">
+              <span>💬</span>
+              <span id="postCommentsCount" class="tabular-nums">${p.comments}</span>
+            </div>
+            <div class="flex items-center gap-1">
+              <span>❤️</span>
+              <span id="postLikesCount" class="tabular-nums">${p.likes}</span>
+            </div>
+          </div>
+        </article>
+
+        <!-- 评论区标题 -->
+        <div class="px-3.5 py-2 bg-slate-50/70 border-b border-slate-100 flex items-center justify-between">
+          <span class="text-[11px] font-bold text-slate-600">热门评论</span>
+          <span class="text-[10px] text-slate-400">可随时收起底部抽屉复盘</span>
+        </div>
+
+        <!-- 评论列表 -->
+        <section id="commentList" class="divide-y divide-slate-100">
+          ${topic.initialComments.map((c) => renderCommentHTML(c, false, false)).join("")}
+        </section>
+
+        <!-- 话题结局印章/提示横幅插入点 -->
+        <div id="sceneBannerArea" class="px-3.5 pt-4"></div>
+      `;
+
+      renderBottomDock();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    // 单条评论 HTML
+    function renderCommentHTML(c, isAnimated = true, isPlayer = false) {
+      const animClass = isAnimated ? "animate-comment-in" : "";
+      const bgClass = isPlayer ? "bg-blue-50/45" : "bg-white";
+      const badgeHTML = isPlayer
+        ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-900 text-white">我</span>`
+        : "";
+      const likes = c.likes !== undefined ? c.likes : Math.floor(Math.random() * 25) + 3;
+
+      return `
+        <div class="px-3.5 py-3 ${bgClass} ${animClass}">
+          <div class="flex items-start gap-2.5">
+            <div class="w-8 h-8 rounded-full ${c.avatarBg || "bg-slate-200 text-slate-700"} flex items-center justify-center text-xs font-black shrink-0 select-none">
+              ${c.avatarText}
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="font-bold text-[13px] text-slate-900 truncate">${c.author}</span>
+                  ${badgeHTML}
+                  <span class="text-[10px] text-slate-400 shrink-0">${c.time || "刚刚"}</span>
+                </div>
+                <div class="flex items-center gap-1 text-[10px] text-slate-400 shrink-0">
+                  <span>🤍</span>
+                  <span class="tabular-nums">${likes}</span>
+                </div>
+              </div>
+              <p class="mt-1 text-[13.5px] leading-relaxed text-slate-700 break-words">
+                ${c.text}
+              </p>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // 更新讨论深度条（mode: 'normal' | 'hit' | 'flop' | 'overload'）
+    function updateDepthUI(value, mode = "normal") {
+      const bar = document.getElementById("depthBar");
+      const valEl = document.getElementById("depthValue");
+      const labelEl = document.getElementById("depthLabel");
+      const container = document.getElementById("depthContainer");
+
+      state.currentDepth = value;
+      const barWidth = Math.max(0, Math.min(100, value));
+      bar.style.width = `${barWidth}%`;
+
+      if (mode === "hit") {
+        valEl.textContent = "0%";
+        valEl.className = "text-rose-600 tabular-nums line-through";
+        labelEl.className = "text-rose-600 line-through";
+        bar.className = "h-full bg-rose-500 rounded-full transition-all duration-300";
+        triggerShake(container);
+      } else if (mode === "flop") {
+        valEl.textContent = `${value}% 尴尬`;
+        valEl.className = "text-slate-500 tabular-nums";
+        labelEl.className = "text-slate-400";
+        bar.className = "h-full bg-slate-400 rounded-full transition-all duration-300";
+      } else if (mode === "overload") {
+        valEl.textContent = "120% 过载";
+        valEl.className = "text-purple-700 font-black tabular-nums";
+        labelEl.className = "text-purple-700";
+        bar.className = "h-full bg-gradient-to-r from-indigo-600 via-purple-600 to-fuchsia-600 rounded-full transition-all duration-500";
+        triggerShake(container);
+      } else {
+        valEl.textContent = `${value}%`;
+        valEl.className = "text-blue-600 tabular-nums";
+        labelEl.className = "text-slate-500";
+        bar.className = "h-full bg-gradient-to-r from-blue-500 to-indigo-600 rounded-full transition-all duration-500 ease-out";
+      }
+    }
+
+    function triggerShake(el) {
+      el.classList.remove("animate-shake");
+      void el.offsetWidth;
+      el.classList.add("animate-shake");
+    }
+
+    // =========================================================================
+    // 手机端防遮挡底部抽屉
+    // =========================================================================
+    function toggleDrawer() {
+      if (state.status !== "playing") return;
+      state.drawerOpen = !state.drawerOpen;
+      renderBottomDock();
+    }
+
+    function setDrawerStep(step) {
+      state.drawerStep = step;
+      state.drawerOpen = true;
+      renderBottomDock();
+    }
+
+    function renderBottomDock() {
+      const dock = document.getElementById("bottomDock");
+      const topic = GAME_CONFIG.topics[state.topicIndex];
+
+      // 1. 网友正在输入状态
+      if (state.status === "typing") {
+        dock.innerHTML = `
+          <div class="bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 pt-3 pb-safe">
+            <div class="w-full py-2.5 px-4 rounded-full bg-slate-100 text-slate-500 font-semibold text-xs flex items-center justify-center gap-1.5 select-none">
+              <span>网友正在输入</span>
+              <span class="inline-flex gap-0.5 ml-0.5">
+                <span class="typing-dot w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+                <span class="typing-dot w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+                <span class="typing-dot w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+              </span>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      // 2. 认真探讨结束 -> 进入短线结局【赛博苏格拉底】
+      if (state.status === "resolved_serious") {
+        dock.innerHTML = `
+          <div class="bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 pt-3 pb-safe">
+            <button
+              onclick="renderShortEnding()"
+              class="w-full py-3 px-4 rounded-full bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <span>继续深度思考...</span>
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      // 3. 玩梗结束（命中或冷场） -> 划走刷下一条 / 查看年度总结
+      if (state.status === "resolved_hit" || state.status === "resolved_flop") {
+        const isLast = state.topicIndex >= GAME_CONFIG.topics.length - 1;
+        const btnText = isLast ? "查看年度总结" : "划走，刷下一条 ➡️";
+        const btnClass =
+          state.status === "resolved_hit"
+            ? "bg-rose-600 hover:bg-rose-700"
+            : "bg-slate-800 hover:bg-slate-900";
+
+        dock.innerHTML = `
+          <div class="bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 pt-3 pb-safe">
+            <button
+              onclick="advanceTopic()"
+              class="w-full py-3 px-4 rounded-full ${btnClass} active:scale-[0.99] text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <span>${btnText}</span>
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      // 4. 结局页状态
+      if (state.status === "ending") {
+        dock.innerHTML = "";
+        return;
+      }
+
+      // 5. 玩家抉择状态：可展开/收起的底部抽屉
+      let bodyHTML = "";
+      if (state.drawerOpen) {
+        if (state.drawerStep === 1) {
+          bodyHTML = `
+            <div class="px-3.5 pt-2.5 pb-safe max-h-[60vh] overflow-y-auto space-y-2.5 bg-slate-50/80">
+              <div class="text-[11px] font-bold text-slate-400 px-1">认真探讨（消耗智人脑容量）</div>
+              ${topic.seriousOptions
+                .map((opt, idx) => {
+                  const isDebate = opt.type === "debate";
+                  const borderHover = isDebate ? "hover:border-purple-400" : "hover:border-blue-400";
+                  const titleColor = isDebate ? "text-purple-700" : "text-blue-700";
+                  const badgeBg = isDebate ? "bg-purple-50 text-purple-600" : "bg-blue-50 text-blue-600";
+                  const icon = isDebate ? "⚔️" : "🧠";
+                  const badgeText = isDebate ? "适度引战" : "理性补充";
+                  return `
+                    <button
+                      onclick="chooseSerious(${idx})"
+                      class="w-full text-left p-3 rounded-xl bg-white border border-slate-200 ${borderHover} active:scale-[0.99] transition-all shadow-2xs cursor-pointer"
+                    >
+                      <div class="flex items-center justify-between gap-2 mb-1">
+                        <span class="text-xs font-extrabold ${titleColor} flex items-center gap-1">
+                          <span>${icon}</span>
+                          <span>${opt.label}</span>
+                        </span>
+                        <span class="text-[10px] px-1.5 py-0.5 rounded ${badgeBg} font-semibold shrink-0">${badgeText}</span>
+                      </div>
+                      <p class="text-[12.5px] text-slate-600 leading-relaxed">${opt.summary}</p>
+                    </button>
+                  `;
+                })
+                .join("")}
+
+              <div class="text-[11px] font-bold text-slate-400 px-1 pt-1">放弃思考（跳过当前话题）</div>
+              <button
+                onclick="setDrawerStep(2)"
+                class="w-full text-left p-3 rounded-xl bg-gradient-to-r from-rose-50 to-orange-50/70 border border-rose-200 hover:border-rose-400 active:scale-[0.99] transition-all shadow-2xs cursor-pointer"
+              >
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <span class="text-xs font-extrabold text-rose-700 flex items-center gap-1">
+                    <span>🃏</span>
+                    <span>抛个2026热梗</span>
+                  </span>
+                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-rose-600 text-white font-bold shrink-0">打开梗库 →</span>
+                </div>
+                <p class="text-[12.5px] text-rose-900/75 leading-relaxed">甩出一个2026年度热梗，直接终结这场严肃讨论</p>
+              </button>
+            </div>
+          `;
+        } else {
+          bodyHTML = `
+            <div class="px-3.5 pt-2.5 pb-safe max-h-[60vh] overflow-y-auto space-y-2.5 bg-slate-50/80">
+              <div class="flex items-center justify-between">
+                <button
+                  onclick="setDrawerStep(1)"
+                  class="text-xs font-bold text-slate-600 hover:text-slate-900 px-2.5 py-1 rounded-lg bg-white border border-slate-200 cursor-pointer"
+                >
+                  ← 返回重选
+                </button>
+                <span class="text-[11px] text-slate-400 font-medium">选择你要甩出的2026热梗</span>
+              </div>
+              ${topic.memeOptions
+                .map(
+                  (m, idx) => `
+                  <button
+                    onclick="chooseMeme(${idx})"
+                    class="w-full text-left p-3 rounded-xl bg-white border border-slate-200 hover:border-rose-400 active:scale-[0.99] transition-all shadow-2xs cursor-pointer"
+                  >
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                      <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${m.tag}</span>
+                      <span class="text-[10px] text-rose-500 font-semibold">甩出此梗 →</span>
+                    </div>
+                    <p class="text-[11px] font-bold text-slate-400 mb-0.5">${m.title}</p>
+                    <p class="text-[13px] text-slate-800 leading-relaxed font-medium">“${m.text}”</p>
+                  </button>
+                `
+                )
+                .join("")}
+            </div>
+          `;
+        }
+      }
+
+      const handleLabel = state.drawerOpen
+        ? "▼ 收起选项，复盘讨论"
+        : "💬 发表评论 · 点击展开选项 ▲";
+      const handlePadding = state.drawerOpen ? "py-2.5" : "pt-3 pb-safe";
+
+      dock.innerHTML = `
+        <div class="bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-6px_24px_rgba(15,23,42,0.08)] rounded-t-2xl overflow-hidden">
+          <button
+            onclick="toggleDrawer()"
+            class="w-full px-4 ${handlePadding} flex items-center justify-center cursor-pointer select-none hover:bg-slate-50/80 transition-colors"
+          >
+            <span class="text-[13px] font-extrabold ${state.drawerOpen ? "text-slate-600" : "text-slate-900"}">
+              ${handleLabel}
+            </span>
+          </button>
+          ${bodyHTML}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 玩家选择逻辑 & 网友依次延时弹出回复
+    // =========================================================================
+    function appendComment(c, isPlayer = false) {
+      const list = document.getElementById("commentList");
+      const temp = document.createElement("div");
+      temp.innerHTML = renderCommentHTML(c, true, isPlayer);
+      list.appendChild(temp.firstElementChild);
+
+      const cCount = document.getElementById("postCommentsCount");
+      const lCount = document.getElementById("postLikesCount");
+      if (cCount) cCount.textContent = parseInt(cCount.textContent, 10) + 1;
+      if (lCount) lCount.textContent = parseInt(lCount.textContent, 10) + Math.floor(Math.random() * 4) + 1;
+
+      window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+    }
+
+    function playSequentialReplies(replies, onComplete) {
+      state.status = "typing";
+      state.drawerOpen = false;
+      renderBottomDock();
+
+      let accDelay = 0;
+      replies.forEach((reply, idx) => {
+        const step = 700 + Math.floor(Math.random() * 200); // 700ms ~ 900ms
+        accDelay += step;
+        setTimeout(() => {
+          appendComment(reply, false);
+          if (idx === replies.length - 1) {
+            setTimeout(() => onComplete(), 380);
+          }
+        }, accDelay);
+      });
+    }
+
+    // 选择认真探讨 -> 触发短线结局准备
+    function chooseSerious(optIdx) {
+      const topic = GAME_CONFIG.topics[state.topicIndex];
+      const opt = topic.seriousOptions[optIdx];
+
+      appendComment(
+        {
+          author: GAME_CONFIG.player.name,
+          avatarText: GAME_CONFIG.player.avatarText,
+          avatarBg: GAME_CONFIG.player.avatarBg,
+          text: opt.text,
+          likes: 21
+        },
+        true
+      );
+
+      if (opt.type === "debate") {
+        updateDepthUI(120, "overload");
+      } else {
+        updateDepthUI(100, "normal");
+      }
+
+      playSequentialReplies(opt.replies, () => {
+        state.status = "resolved_serious";
+        state.shortEndingContext = {
+          type: opt.type,
+          label: opt.label,
+          topicNumber: state.topicIndex + 1,
+          topicTag: topic.tag,
+          endingNote: opt.endingNote
+        };
+        showSceneBanner(opt.type === "debate" ? "deep_debate" : "deep_gentle");
+        renderBottomDock();
+      });
+    }
+
+    // 选择热梗 -> 命中终结或冷场尴尬，均允许划走刷下一条
+    function chooseMeme(memeIdx) {
+      const topic = GAME_CONFIG.topics[state.topicIndex];
+      const meme = topic.memeOptions[memeIdx];
+
+      appendComment(
+        {
+          author: GAME_CONFIG.player.name,
+          avatarText: GAME_CONFIG.player.avatarText,
+          avatarBg: GAME_CONFIG.player.avatarBg,
+          text: meme.text,
+          likes: meme.type === "hit" ? 58 : 0
+        },
+        true
+      );
+
+      playSequentialReplies(meme.replies, () => {
+        if (meme.type === "hit") {
+          state.stats.hits += 1;
+          updateDepthUI(0, "hit");
+          state.status = "resolved_hit";
+          showSceneBanner("hit");
+        } else {
+          state.stats.flops += 1;
+          const bumpedDepth = Math.min(99, state.currentDepth + 10);
+          updateDepthUI(bumpedDepth, "flop");
+          state.status = "resolved_flop";
+          showSceneBanner("flop");
+        }
+        renderBottomDock();
+      });
+    }
+
+    function showSceneBanner(type) {
+      const area = document.getElementById("sceneBannerArea");
+      if (type === "hit") {
+        area.innerHTML = `
+          <div class="animate-stamp p-4 rounded-2xl border-2 border-rose-500 bg-rose-50/90 text-center">
+            <div class="inline-block px-2.5 py-0.5 rounded bg-rose-600 text-white text-[11px] font-black tracking-wider mb-1">
+              💥 话题已终结
+            </div>
+            <h3 class="text-sm font-black text-rose-700">严肃讨论已被热梗一击必杀！</h3>
+            <p class="text-[11.5px] text-rose-600/90 mt-1">讨论深度已清零，你的大脑保持了完美的光滑度。</p>
+          </div>
+        `;
+      } else if (type === "flop") {
+        area.innerHTML = `
+          <div class="animate-comment-in p-4 rounded-2xl border border-slate-300 bg-slate-100 text-center">
+            <div class="text-xs font-extrabold text-slate-600 mb-1">❄️ 空气突然安静</div>
+            <h3 class="text-sm font-black text-slate-800">过气老梗冻死了整个评论区</h3>
+            <p class="text-[11.5px] text-slate-500 mt-1">虽然极其尴尬，但大家确实停止了说话——趁没人注意赶紧划走吧。</p>
+          </div>
+        `;
+      } else if (type === "deep_gentle") {
+        area.innerHTML = `
+          <div class="animate-comment-in p-4 rounded-2xl border border-blue-200 bg-blue-50/85 text-center">
+            <div class="text-xs font-extrabold text-blue-600 mb-1">🧠 智人脑容量已耗尽</div>
+            <h3 class="text-sm font-black text-slate-800">认真探讨耗光了你的碎片化阅读精力</h3>
+            <p class="text-[11.5px] text-slate-600 mt-1">深度思考与刷信息流不可兼得，点击下方查看短线结局。</p>
+          </div>
+        `;
+      } else if (type === "deep_debate") {
+        area.innerHTML = `
+          <div class="animate-stamp p-4 rounded-2xl border-2 border-purple-500 bg-purple-50/90 text-center">
+            <div class="inline-block px-2 py-0.5 rounded bg-purple-600 text-white text-[10px] font-black tracking-wider mb-1">
+              ⚡ 深度 120% 过载
+            </div>
+            <h3 class="text-sm font-black text-purple-800">一场高质量的礼貌辩论榨干了你的脑力</h3>
+            <p class="text-[11.5px] text-purple-700/90 mt-1">智人脑容量已达上限，点击下方查看短线结局。</p>
+          </div>
+        `;
+      }
+      window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+    }
+
+    function advanceTopic() {
+      if (state.topicIndex < GAME_CONFIG.topics.length - 1) {
+        loadTopic(state.topicIndex + 1);
+      } else {
+        renderFinalEnding();
+      }
+    }
+
+    // =========================================================================
+    // 2027 年及以后补刀彩蛋
+    // =========================================================================
+    function getPost2026EasterEggHTML() {
+      const realYear = new Date().getFullYear();
+      if (realYear > 2026 || state.simulate2027) {
+        const displayYear = state.simulate2027 ? 2027 : realYear;
+        return `<p class="mt-7 text-[10px] text-slate-300 tracking-wide select-none">不过你是 ${displayYear} 年玩的对吧</p>`;
+      }
+      return "";
+    }
+
+    // =========================================================================
+    // 短线结局：【赛博苏格拉底】
+    // =========================================================================
+    function renderShortEnding() {
+      state.status = "ending";
+      const ctx = state.shortEndingContext || {
+        type: "gentle",
+        label: "温和深化",
+        topicNumber: state.topicIndex + 1,
+        topicTag: "",
+        endingNote: ""
+      };
+      const subTag =
+        ctx.type === "debate"
+          ? "⚔️ 礼貌反驳 · 辩论过载"
+          : "🕊️ 温和深化 · 理性共鸣";
+
+      document.getElementById("topicProgress").textContent = "短线结局";
+      renderBottomDock();
+
+      const mainFeed = document.getElementById("mainFeed");
+      mainFeed.innerHTML = `
+        <div class="px-4 py-7 flex flex-col items-center">
+          <div class="w-full rounded-3xl border-2 border-indigo-400 bg-gradient-to-b from-indigo-50/80 to-white p-6 shadow-md text-center">
+            <div class="inline-block px-3 py-1 rounded-full bg-white border border-indigo-200 text-[11px] font-bold text-indigo-600 mb-2">
+              🏛️ 短线结局 · ${subTag}
+            </div>
+            <h2 class="text-2xl font-black text-indigo-800 tracking-tight">
+              【赛博苏格拉底】
+            </h2>
+            <p class="mt-3 text-[13.5px] text-slate-700 leading-relaxed font-medium">
+              智人的脑容量有限，深度思考和碎片化阅读不可兼得。你在第 <span class="font-black text-indigo-700">${ctx.topicNumber}</span> 条帖子（${ctx.topicTag}）下耗尽了今日全部认知带宽，连剩下的话题都没力气往下刷了。
+            </p>
+            <p class="mt-3 text-xs text-slate-500 leading-relaxed bg-white/85 rounded-xl p-3 border border-indigo-100">
+              ${ctx.endingNote}
+            </p>
+
+            <div class="mt-6 space-y-2.5">
+              <button
+                onclick="retryCurrentTopic()"
+                class="w-full py-3 px-4 rounded-full bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-bold text-sm transition-all cursor-pointer"
+              >
+                ↩️ 返回原帖，改用玩梗跳过
+              </button>
+              <button
+                onclick="initGame()"
+                class="w-full py-2.5 px-4 rounded-full bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 font-bold text-xs transition-all cursor-pointer"
+              >
+                🔄 重新开始
+              </button>
+            </div>
+
+            ${getPost2026EasterEggHTML()}
+          </div>
+        </div>
+      `;
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function retryCurrentTopic() {
+      loadTopic(state.topicIndex);
+    }
+
+    // =========================================================================
+    // 长线结局（刷完 3 道题）
+    // =========================================================================
+    function renderFinalEnding() {
+      state.status = "ending";
+      const { hits, flops } = state.stats;
+
+      let ending = {};
+      if (hits === GAME_CONFIG.topics.length) {
+        ending = {
+          badge: "👑 最高荣誉成就",
+          title: "话题秦始皇",
+          desc: "你大一统了话题走向，你也焚书坑儒了所有发散思想。",
+          cardClass: "border-rose-500 bg-gradient-to-b from-rose-50/80 to-white",
+          titleClass: "text-rose-700",
+          brainLeft: "100% 光滑"
+        };
+      } else if (flops === GAME_CONFIG.topics.length) {
+        ending = {
+          badge: "❄️ 隐藏尴尬成就",
+          title: "冷场界泥石流",
+          desc: "你依然成功中止了所有对话——大家不是停止了思考，而是停止了和你说话。",
+          cardClass: "border-slate-400 bg-gradient-to-b from-slate-100 to-white",
+          titleClass: "text-slate-700",
+          brainLeft: "99% 完好"
+        };
+      } else {
+        ending = {
+          badge: "🎭 混沌通关成就",
+          title: "薛定谔的梗王",
+          desc: "你在终结话题和终结社交之间反复横跳，但好歹刷完了今天的信息流。",
+          cardClass: "border-amber-400 bg-gradient-to-b from-amber-50/80 to-white",
+          titleClass: "text-amber-700",
+          brainLeft: "95% 丝滑"
+        };
+      }
+
+      document.getElementById("topicProgress").textContent = "年度总结";
+      renderBottomDock();
+
+      const mainFeed = document.getElementById("mainFeed");
+      mainFeed.innerHTML = `
+        <div class="px-4 py-7 flex flex-col items-center">
+          <div class="w-full rounded-3xl border-2 ${ending.cardClass} p-6 shadow-md text-center">
+            <div class="inline-block px-3 py-1 rounded-full bg-white border border-slate-200 text-[11px] font-bold text-slate-600 mb-3">
+              ${ending.badge}
+            </div>
+            <h2 class="text-2xl sm:text-3xl font-black tracking-tight ${ending.titleClass}">
+              【${ending.title}】
+            </h2>
+            <p class="mt-3.5 text-[14px] text-slate-700 leading-relaxed font-medium">
+              “${ending.desc}”
+            </p>
+
+            <!-- 统计卡片 -->
+            <div class="mt-6 pt-5 border-t border-slate-200/80 grid grid-cols-3 gap-2">
+              <div class="p-2.5 rounded-2xl bg-white/85 border border-slate-100">
+                <div class="text-lg font-black text-rose-600 tabular-nums">${hits}</div>
+                <div class="text-[10px] text-slate-500 mt-0.5">终结话题数</div>
+              </div>
+              <div class="p-2.5 rounded-2xl bg-white/85 border border-slate-100">
+                <div class="text-lg font-black text-slate-600 tabular-nums">${flops}</div>
+                <div class="text-[10px] text-slate-500 mt-0.5">冷场次数</div>
+              </div>
+              <div class="p-2.5 rounded-2xl bg-white/85 border border-slate-100">
+                <div class="text-[13px] font-black text-emerald-600 leading-7">${ending.brainLeft}</div>
+                <div class="text-[10px] text-slate-500 mt-0.5">剩余脑容量</div>
+              </div>
+            </div>
+
+            <button
+              onclick="initGame()"
+              class="mt-6 w-full py-3 px-4 rounded-full bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-bold text-sm shadow-sm transition-all cursor-pointer"
+            >
+              🔄 再刷一遍
+            </button>
+
+            ${getPost2026EasterEggHTML()}
+          </div>
+        </div>
+      `;
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    // =========================================================================
+    // 模拟 2027 开关
+    // =========================================================================
+    function toggleSim2027() {
+      state.simulate2027 = !state.simulate2027;
+      const btn = document.getElementById("sim2027Btn");
+      if (state.simulate2027) {
+        btn.textContent = "🕒 模拟2027: 开";
+        btn.className = "text-[10px] px-1.5 py-0.5 rounded border border-amber-300 bg-amber-50 text-amber-700 font-bold transition-colors cursor-pointer";
+      } else {
+        btn.textContent = "🕒 模拟2027: 关";
+        btn.className = "text-[10px] px-1.5 py-0.5 rounded border border-slate-200 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer";
+      }
+
+      if (state.status === "ending") {
+        if (document.getElementById("topicProgress").textContent === "短线结局") {
+          renderShortEnding();
+        } else {
+          renderFinalEnding();
+        }
+      }
+    }
+
+    window.onload = function () {
+      initGame();
+    };
+  </script>
+</body>
+</html>
